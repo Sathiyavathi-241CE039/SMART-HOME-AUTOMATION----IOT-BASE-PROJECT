@@ -1,0 +1,104 @@
+ // ------------------- BLYNK MOBILE APPLICATION DETAILS -------------------
+#define BLYNK_TEMPLATE_ID   "TMPL3qxINNxQY"
+#define BLYNK_TEMPLATE_NAME "ESP32 IoT Controller"
+#define BLYNK_AUTH_TOKEN    "-hDL2t7vgPqi4tNIXZglrdtCEl2dfwrp"
+
+// ------------------- LIBRARIES -------------------
+#define BLYNK_PRINT Serial
+#include <WiFi.h>
+#include <BlynkSimpleEsp32.h>
+
+// ------------------- WIFI CREDENTIALS-------------------
+char ssid[] = "Galaxy A13 3D0F";
+char pass[] = "33333333";
+
+// ------------------- PIN DEFINITIONS (FOR ESP32) -------------------
+#define RELAY_PIN_1 26 // GPIO26
+#define RELAY_PIN_2 25 // GPIO25
+#define LED_PIN_1 33   // GPIO33
+#define LED_PIN_2 32   // GPIO32
+#define PIR_PIN 27     // GPIO27
+
+// ------------------- OBJECT INITIALIZATION -------------------
+BlynkTimer timer;
+
+// ------------------- GLOBAL VARIABLES -------------------
+bool relay1_state = false;
+bool relay2_state = false;
+int appMode = 0; // 0 = AUTO, 1 = MANUAL
+
+// Blynk handler for Relay 1 button (V0)
+BLYNK_WRITE(V0) {
+  if (appMode == 1) { 
+    relay1_state = param.asInt();
+    digitalWrite(RELAY_PIN_1, relay1_state);
+    digitalWrite(LED_PIN_1, relay1_state);
+  }
+}
+
+// Blynk handler for Relay 2 button (V1)
+BLYNK_WRITE(V1) {
+  relay2_state = param.asInt();
+  digitalWrite(RELAY_PIN_2, relay2_state);
+  digitalWrite(LED_PIN_2, relay2_state);
+}
+
+// Blynk handler for Mode Switch button (V2)
+BLYNK_WRITE(V2) {
+  appMode = param.asInt();
+  Serial.print("Mode switched to: ");
+  Serial.println(appMode == 0 ? "AUTO" : "MANUAL");
+}
+
+// Timed function to check the PIR sensor
+void checkPirSensor() {
+  // PIR sensor only controls Relay 1 in AUTO mode
+  if (appMode == 0) { 
+    bool motionDetected = digitalRead(PIR_PIN);
+    
+    // If motion is detected and the relay is currently off, turn it on
+    if (motionDetected && !relay1_state) {
+      Serial.println("Motion Detected! Turning Relay 1 ON.");
+      relay1_state = true;
+      digitalWrite(RELAY_PIN_1, HIGH);
+      digitalWrite(LED_PIN_1, HIGH);
+      Blynk.virtualWrite(V0, 1); // Update the Blynk app button
+    }
+    // If NO motion is detected and the relay is currently on, turn it off
+    else if (!motionDetected && relay1_state) {
+      Serial.println("No Motion. Turning Relay 1 OFF.");
+      relay1_state = false;
+      digitalWrite(RELAY_PIN_1, LOW);
+      digitalWrite(LED_PIN_1, LOW);
+      Blynk.virtualWrite(V0, 0); // Update the Blynk app button
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  // Initialize pin modes
+  pinMode(PIR_PIN, INPUT);
+  pinMode(RELAY_PIN_1, OUTPUT);
+  pinMode(RELAY_PIN_2, OUTPUT);
+  pinMode(LED_PIN_1, OUTPUT);
+  pinMode(LED_PIN_2, OUTPUT);
+
+  // Start with all outputs off
+  digitalWrite(RELAY_PIN_1, LOW);
+  digitalWrite(RELAY_PIN_2, LOW);
+  digitalWrite(LED_PIN_1, LOW);
+  digitalWrite(LED_PIN_2, LOW);
+
+  // Connect to Blynk
+  Blynk.begin(BLYNK_AUTH_TOKEN, ssid, pass);
+
+  // Set a timer to check the sensor every second
+  timer.setInterval(1000L, checkPirSensor);
+}
+
+void loop() {
+  Blynk.run();
+  timer.run();
+}
